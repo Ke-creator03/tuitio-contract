@@ -1129,6 +1129,7 @@ fn term_counts_handles_single_term_grant() {
         &f.token.address,
         &TERM_AMOUNT,
         &1u32,
+        &None,
     );
 
     assert_eq!(
