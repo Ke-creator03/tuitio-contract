@@ -1,4 +1,4 @@
-use soroban_sdk::{contracttype, Address};
+use soroban_sdk::{contracttype, Address, String};
 
 /// Lifecycle of a whole grant.
 #[contracttype]
@@ -43,6 +43,8 @@ pub struct Config {
     /// Default seconds a sponsor has to dispute after an attestation, used when
     /// a grant does not specify a custom window.
     pub dispute_window: u64,
+    /// Maximum number of grants processed by a single batched call.
+    pub max_batch_size: u32,
 }
 
 /// A sponsor's commitment to fund one student at one institution.
@@ -69,6 +71,12 @@ pub struct Grant {
     pub next_term: u32,
     pub status: GrantStatus,
     pub created_at: u64,
+    /// Cumulative amount paid to the institution across settled terms.
+    pub total_released: i128,
+    /// Cumulative amount returned to the sponsor, including cancellation refunds.
+    pub total_refunded: i128,
+    /// Cumulative amount of terms that entered dispute.
+    pub total_disputed: i128,
     /// Effective seconds a sponsor has to dispute an attestation for this
     /// grant — either the per-grant override passed at creation or the
     /// contract-wide default from [`Config`].
@@ -84,16 +92,40 @@ pub struct Term {
     pub attested_at: u64,
     /// Earliest timestamp at which `release_term` may run, 0 if not attested.
     pub release_after: u64,
+    /// Optional document proof submitted with the attestation, such as an
+    /// IPFS CID or a SHA-256 hex digest.
+    pub evidence_hash: Option<String>,
 }
+
+/// Contract version reported by [`crate::TuitionEscrow::version`].
+pub const CONTRACT_VERSION: &str = "0.1.0";
 
 #[contracttype]
 #[derive(Clone)]
 pub enum DataKey {
     Config,
+    /// Semver version stored at initialization so it survives upgrades.
+    Version,
     /// Next grant id to allocate.
     NextGrantId,
     /// Grant record by id.
     Grant(u64),
     /// Term record by (grant id, term index).
     Term(u64, u32),
+    /// Grant ids created for a beneficiary, in creation order.
+    BeneficiaryGrants(Address),
+    /// (token, amount) of one term in a multi-token grant.
+    TermAsset(u64, u32),
+    /// Set for a grant created with per-term tokens. Its absence means every
+    /// term pays the grant's own token and amount, which lets a reader price
+    /// the whole grant without opening each term.
+    MultiToken(u64),
+    /// Amount already claimed from a term by partial release.
+    Claimed(u64, u32),
+    NextTemplateId,
+    /// (term_amount, terms_total) by template id.
+    Template(u64),
 }
+
+/// Maximum accepted length for an evidence hash, in bytes.
+pub const MAX_EVIDENCE_HASH_LEN: u32 = 256;
